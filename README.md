@@ -2,7 +2,7 @@
 
 Lector y generador de códigos QR profesional, **completamente gratuito y privado**.
 Una sola versión con todo desbloqueado: sin planes de pago, sin paywalls, sin cuenta,
-sin anuncios y sin rastreo invasivo. Todo se procesa en el dispositivo del usuario.
+sin anuncios. Todo se procesa en el dispositivo del usuario.
 
 Autor: Aitor Sánchez Gutiérrez. © 2026 - Todos los derechos reservados.
 
@@ -71,7 +71,7 @@ Autor: Aitor Sánchez Gutiérrez. © 2026 - Todos los derechos reservados.
 
 ## Desarrollo local
 
-Requisitos: Node.js 20 o superior.
+Requisitos: Node.js 20.19 o superior.
 
 ```bash
 npm install
@@ -108,7 +108,7 @@ npm run build      # build de producción
 
 | Variable | Obligatoria | Para qué |
 | --- | --- | --- |
-| `NEXT_PUBLIC_SITE_URL` | No | Dominio público para canonical/OG/robots/sitemap. Sin ella se usa un marcador (`https://qr-pro.vercel.app`) y la app funciona igual. |
+| `NEXT_PUBLIC_SITE_URL` | No | Dominio público para canonical/OG/robots/sitemap. Sin ella se usa (`https://qr-pro-online.vercel.app`) y la app funciona igual. |
 
 ## Estructura
 
@@ -120,7 +120,7 @@ components/ui/        Componentes base estilo shadcn/ui
 lib/                  Lógica pura y servicios: analyze, payloads, export, qr-render,
                       decode (ZXing + PDF), db (Dexie), store (Zustand), site
 tests/                Tests Vitest de la lógica pura y del núcleo generar→decodificar
-public/               manifest.webmanifest, sw.js, iconos, og-image, .well-known/security.txt
+public/               manifest.webmanifest, iconos, og-image, .well-known/security.txt
 scripts/              generate-icons.py (regenera iconos y OG con Pillow)
 .github/              CI (typecheck, lint, tests, build) y Dependabot sin saltos mayores
 ```
@@ -132,7 +132,7 @@ scripts/              generate-icons.py (regenera iconos y OG con Pillow)
 - El historial y las preferencias se guardan solo en el navegador (IndexedDB y
   almacenamiento local). Borrar los datos del sitio los elimina.
 - La cámara solo se activa con permiso explícito y se detiene al salir de la vista.
-- Sin cuentas, sin anuncios y sin analítica de rastreo.
+- Sin cuentas ni anuncios. Se carga el script de estadísticas del autor (ver `/privacidad`).
 
 ## Limitaciones conocidas (según navegador/dispositivo)
 
@@ -155,7 +155,7 @@ scripts/              generate-icons.py (regenera iconos y OG con Pillow)
 - **Nombre**: busca «QR Pro» en `app/layout.tsx`, `lib/site.ts`,
   `public/manifest.webmanifest` y los componentes de cabecera/pie.
 - **Dominio**: define `NEXT_PUBLIC_SITE_URL` en Vercel (ver arriba).
-- **Iconos y OG**: edita `scripts/generate-icons.py` y ejecútalo
+- **Iconos** (la imagen OG es `public/og-image.png`): edita `scripts/generate-icons.py` y ejecútalo
   (`python3 scripts/generate-icons.py`, requiere Pillow), o sustituye los PNG de
   `public/icons/` y `public/og-image.png` manteniendo tamaños y nombres.
 - **Textos legales**: sustituye el contenido de `app/privacidad/page.tsx` y

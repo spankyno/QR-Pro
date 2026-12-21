@@ -1,11 +1,12 @@
 import type { Metadata } from "next";
 import { StaticPage } from "@/components/StaticPage";
+import { pageMetadata } from "@/lib/site";
 
-export const metadata: Metadata = {
-  title: "Licencia",
-  description: "Licencia y créditos de QR Pro y de las librerías de código abierto que utiliza.",
-  alternates: { canonical: "/licencia" },
-};
+export const metadata: Metadata = pageMetadata(
+  "Licencia",
+  "Licencia y créditos de QR Pro y de las librerías de código abierto que utiliza.",
+  "/licencia",
+);
 
 export default function LicenciaPage() {
   return (

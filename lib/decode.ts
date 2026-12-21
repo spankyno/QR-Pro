@@ -30,29 +30,6 @@ export const SUPPORTED_FORMATS: BarcodeFormat[] = [
   BarcodeFormat.RSS_EXPANDED,
 ];
 
-export const FORMAT_LABELS: Record<string, string> = {
-  QR_CODE: "QR",
-  DATA_MATRIX: "DataMatrix",
-  AZTEC: "Aztec",
-  PDF_417: "PDF417",
-  EAN_13: "EAN-13",
-  EAN_8: "EAN-8",
-  UPC_A: "UPC-A",
-  UPC_E: "UPC-E",
-  CODE_128: "Code 128",
-  CODE_39: "Code 39",
-  CODE_93: "Code 93",
-  ITF: "ITF",
-  CODABAR: "Codabar",
-  RSS_14: "RSS-14",
-  RSS_EXPANDED: "RSS Expanded",
-  MAXICODE: "MaxiCode",
-};
-
-export function formatLabel(format: string): string {
-  return FORMAT_LABELS[format] ?? format;
-}
-
 export function createReader(tryHarder = false): BrowserMultiFormatReader {
   const hints = new Map<DecodeHintType, unknown>();
   hints.set(DecodeHintType.POSSIBLE_FORMATS, SUPPORTED_FORMATS);
@@ -116,7 +93,7 @@ function scaledCanvas(source: HTMLCanvasElement, scale: number, padRatio = 0): H
  * primer intento falla se reintenta a varias escalas con suavizado y con
  * un borde blanco extra (por si el código viene recortado sin zona de silencio).
  */
-export function decodeCanvas(canvas: HTMLCanvasElement): Result | null {
+export async function decodeCanvas(canvas: HTMLCanvasElement): Promise<Result | null> {
   const reader = createReader(true);
   const attempts: HTMLCanvasElement[] = [canvas];
   const maxSide = Math.max(canvas.width, canvas.height);
@@ -126,6 +103,8 @@ export function decodeCanvas(canvas: HTMLCanvasElement): Result | null {
   if (maxSide < 500) attempts.push(scaledCanvas(canvas, 2));
   attempts.push(scaledCanvas(canvas, 0.75, 0.08));
   for (const attempt of attempts) {
+    // Cede el hilo entre intentos para que la interfaz siga respondiendo.
+    await new Promise((resolve) => setTimeout(resolve, 0));
     try {
       return reader.decodeFromCanvas(attempt);
     } catch {
@@ -153,7 +132,7 @@ async function fileToCanvas(file: File): Promise<HTMLCanvasElement> {
 /** Decodifica una imagen subida. Prueba también invertida (códigos claros sobre oscuro). */
 export async function decodeImageFile(file: File): Promise<Result | null> {
   const canvas = await fileToCanvas(file);
-  const direct = decodeCanvas(canvas);
+  const direct = await decodeCanvas(canvas);
   if (direct) return direct;
   const ctx = canvas.getContext("2d", { willReadFrequently: true });
   if (!ctx) return null;
@@ -190,14 +169,16 @@ export async function decodePdfFile(
     for (let pageNum = 1; pageNum <= total; pageNum++) {
       onProgress?.(pageNum, total);
       const page = await doc.getPage(pageNum);
-      const viewport = page.getViewport({ scale: 2 });
+      // Escala 2, con el lado mayor limitado para no agotar la memoria.
+      const base = page.getViewport({ scale: 1 });
+      const viewport = page.getViewport({ scale: Math.min(2, 2400 / Math.max(base.width, base.height)) });
       const canvas = document.createElement("canvas");
       canvas.width = Math.floor(viewport.width);
       canvas.height = Math.floor(viewport.height);
       const ctx = canvas.getContext("2d", { willReadFrequently: true });
       if (!ctx) continue;
       await page.render({ canvasContext: ctx, viewport }).promise;
-      const result = decodeCanvas(canvas);
+      const result = await decodeCanvas(canvas);
       if (result) return result;
     }
     return null;

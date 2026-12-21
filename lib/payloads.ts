@@ -121,7 +121,7 @@ export function buildEvent(f: EventFields): string {
 /** Envuelve un VEVENT en un VCALENDAR válido para descargar como .ics. */
 export function wrapIcs(raw: string): string {
   if (/BEGIN:VCALENDAR/i.test(raw)) return raw;
-  const stamp = toIcsDateTime(new Date().toISOString().slice(0, 16));
+  const stamp = toIcsDateTime(new Date().toISOString());
   const body = raw
     .replace(/BEGIN:VEVENT/i, `BEGIN:VEVENT\r\nUID:qr-pro-${Date.now()}@local\r\nDTSTAMP:${stamp}`);
   return `BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//QR Pro//ES\r\n${body}\r\nEND:VCALENDAR`;
@@ -130,6 +130,8 @@ export function wrapIcs(raw: string): string {
 export function normalizeUrl(value: string): string {
   const trimmed = value.trim();
   if (!trimmed) return "";
-  if (/^[a-z][a-z0-9+.-]*:/i.test(trimmed)) return trimmed;
+  // «dominio:8080» es un puerto, no un esquema.
+  const hasPort = /^[^\/:?#]+:\d+([\/?#]|$)/.test(trimmed) && !/^(tel|sms|smsto):/i.test(trimmed);
+  if (!hasPort && /^[a-z][a-z0-9+.-]*:/i.test(trimmed)) return trimmed;
   return `https://${trimmed}`;
 }

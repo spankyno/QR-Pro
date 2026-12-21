@@ -74,6 +74,26 @@ const SHORTENERS = new Set([
   "cutt.ly", "rebrand.ly", "shorturl.at", "rb.gy", "tiny.cc", "s.id",
 ]);
 
+function safeDecode(value: string): string {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return value;
+  }
+}
+
+function mailWarnings(mailto: string): string[] {
+  return /[?&](to|cc|bcc)=/i.test(mailto)
+    ? ["El correo añade destinatarios adicionales (to, cc o bcc). Revísalos antes de enviar."]
+    : [];
+}
+
+function phoneWarnings(phone: string): string[] {
+  return /[*#]|%2a|%23/i.test(phone)
+    ? ["El número contiene * o #: puede ser un código de la operadora (por ejemplo, un desvío de llamadas)."]
+    : [];
+}
+
 function unescapeWifi(value: string): string {
   return value.replace(/\\(.)/g, "$1");
 }
@@ -118,7 +138,7 @@ function parseVCard(raw: string): VCardInfo {
   for (const line of unfoldLines(raw)) {
     const idx = line.indexOf(":");
     if (idx < 0) continue;
-    const key = line.slice(0, idx).split(";")[0].toUpperCase();
+    const key = line.slice(0, idx).split(";")[0].replace(/^[^.]*\./, "").toUpperCase();
     const rawValue = line.slice(idx + 1);
     const unescape = (v: string) =>
       v.replace(/\\n/gi, "\n").replace(/\\,/g, ",").replace(/\\;/g, ";").replace(/\\\\/g, "\\").trim();
@@ -142,14 +162,28 @@ function parseVCard(raw: string): VCardInfo {
 
 function parseEvent(raw: string): EventInfo {
   const info: EventInfo = {};
+  // Solo se leen propiedades del primer VEVENT, sin VTIMEZONE ni VALARM.
+  const blocks: string[] = [];
   for (const line of unfoldLines(raw)) {
     const idx = line.indexOf(":");
     if (idx < 0) continue;
-    const key = line.slice(0, idx).split(";")[0].toUpperCase();
-    const value = line.slice(idx + 1).replace(/\\n/gi, "\n").replace(/\\,/g, ",").trim();
+    const [name, ...params] = line.slice(0, idx).split(";");
+    const key = name.toUpperCase();
+    const value = line.slice(idx + 1).replace(/\\n/gi, "\n").replace(/\\([,;\\])/g, "$1").trim();
+    if (key === "BEGIN") {
+      blocks.push(value.toUpperCase());
+      continue;
+    }
+    if (key === "END") {
+      if (blocks.pop() === "VEVENT") break;
+      continue;
+    }
+    if (blocks[blocks.length - 1] !== "VEVENT") continue;
+    const tzid = params.find((p) => /^TZID=/i.test(p))?.slice(5);
+    const date = () => `${formatIcsDate(value)}${tzid ? ` (${tzid})` : ""}`;
     if (key === "SUMMARY") info.summary = value;
-    else if (key === "DTSTART") info.start = formatIcsDate(value);
-    else if (key === "DTEND") info.end = formatIcsDate(value);
+    else if (key === "DTSTART") info.start = date();
+    else if (key === "DTEND") info.end = date();
     else if (key === "LOCATION") info.location = value;
     else if (key === "DESCRIPTION") info.description = value;
   }
@@ -177,7 +211,7 @@ function urlWarnings(u: URL, raw: string): string[] {
   if (u.hostname.includes("xn--")) {
     warnings.push("El dominio usa punycode (xn--…): puede imitar visualmente a otro sitio conocido. Revisa bien el nombre.");
   }
-  if (SHORTENERS.has(u.hostname.toLowerCase())) {
+  if (SHORTENERS.has(u.hostname.toLowerCase().replace(/\.$/, "").replace(/^www\./, ""))) {
     warnings.push("Es un enlace acortado: el destino real no se ve en el código. Ábrelo solo si confías en quien te lo dio.");
   }
   if (raw.length > 220) {
@@ -229,10 +263,10 @@ export function analyzeContent(rawInput: string): Analysis {
         type: "email",
         label: "Correo electrónico",
         raw,
-        warnings: [],
+        warnings: mailWarnings(trimmed),
         openUrl: trimmed,
         email: {
-          to: decodeURIComponent(u.pathname),
+          to: safeDecode(u.pathname),
           subject: u.searchParams.get("subject") ?? undefined,
           body: u.searchParams.get("body") ?? undefined,
         },
@@ -246,20 +280,23 @@ export function analyzeContent(rawInput: string): Analysis {
     const to = trimmed.match(/TO:([^;]*)/i)?.[1] ?? "";
     const subject = trimmed.match(/SUB:([^;]*)/i)?.[1];
     const body = trimmed.match(/BODY:([^;]*)/i)?.[1];
-    const params = new URLSearchParams();
-    if (subject) params.set("subject", subject);
-    if (body) params.set("body", body);
-    const qs = params.toString();
+    const params = [
+      subject ? `subject=${encodeURIComponent(subject)}` : "",
+      body ? `body=${encodeURIComponent(body)}` : "",
+    ].filter(Boolean).join("&");
+    // Codificar el destinatario impide colar parámetros como ?bcc=
+    const safeTo = encodeURIComponent(to).replace(/%40/g, "@").replace(/%2C/g, ",");
     return {
-      type: "email", label: "Correo electrónico", raw, warnings: [],
-      openUrl: `mailto:${to}${qs ? `?${qs}` : ""}`,
+      type: "email", label: "Correo electrónico", raw,
+      warnings: /[?&]/.test(to) ? ["El destinatario contiene caracteres sospechosos (? o &)."] : [],
+      openUrl: `mailto:${safeTo}${params ? `?${params}` : ""}`,
       email: { to, subject, body },
     };
   }
 
   if (lower.startsWith("tel:")) {
     const phone = trimmed.slice(4).trim();
-    return { type: "phone", label: "Teléfono", raw, warnings: [], openUrl: `tel:${phone}`, phone };
+    return { type: "phone", label: "Teléfono", raw, warnings: phoneWarnings(phone), openUrl: `tel:${phone}`, phone };
   }
 
   if (lower.startsWith("sms:") || lower.startsWith("smsto:")) {
@@ -280,16 +317,18 @@ export function analyzeContent(rawInput: string): Analysis {
   }
 
   if (lower.startsWith("geo:")) {
-    const m = trimmed.match(/^geo:(-?[\d.]+),(-?[\d.]+)(?:\?q=(.*))?/i);
+    const m = trimmed.match(/^geo:(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)[^?]*(?:\?q=(.*))?/i);
     if (m) {
-      const lat = parseFloat(m[1]);
-      const lng = parseFloat(m[2]);
-      const query = m[3] ? decodeURIComponent(m[3]) : undefined;
-      return {
-        type: "geo", label: "Ubicación", raw, warnings: [],
-        openUrl: `https://www.openstreetmap.org/?mlat=${lat}&mlon=${lng}#map=16/${lat}/${lng}`,
-        geo: { lat, lng, query },
-      };
+      const lat = Number(m[1]);
+      const lng = Number(m[2]);
+      if (Math.abs(lat) <= 90 && Math.abs(lng) <= 180) {
+        const query = m[3] ? safeDecode(m[3]) : undefined;
+        return {
+          type: "geo", label: "Ubicación", raw, warnings: [],
+          openUrl: `https://www.openstreetmap.org/?mlat=${lat}&mlon=${lng}#map=16/${lat}/${lng}`,
+          geo: { lat, lng, query },
+        };
+      }
     }
   }
 

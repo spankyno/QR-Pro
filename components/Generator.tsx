@@ -10,7 +10,7 @@ import {
   GENERATOR_LABELS, normalizeUrl, type GeneratorType,
 } from "@/lib/payloads";
 import {
-  buildQrSvg, DEFAULT_STYLE, svgToPngBlob,
+  buildQrSvg, DEFAULT_STYLE, hasLowContrast, svgToPngBlob,
   type ErrorLevel, type EyeShape, type ModuleShape, type QrStyle,
 } from "@/lib/qr-render";
 import { deleteGenerated, listGenerated, saveGenerated, type GeneratedRecord } from "@/lib/db";
@@ -56,21 +56,41 @@ function buildPayload(type: GeneratorType, f: Fields, wifiHidden: boolean): stri
   }
 }
 
+/** Conserva lo escrito al cambiar de sección (solo en memoria). */
+const draft: { type: GeneratorType; fields: Fields; hidden: boolean; style: QrStyle } = {
+  type: "url", fields: EMPTY_FIELDS, hidden: false, style: DEFAULT_STYLE,
+};
+
+function validate(type: GeneratorType, f: Fields): string {
+  if (type === "event" && f.eventStart && f.eventEnd && f.eventEnd <= f.eventStart) {
+    return "El fin del evento debe ser posterior al inicio.";
+  }
+  if (type === "geo" && f.lat && f.lng) {
+    const ok = (v: string, max: number) => /^-?\d+(\.\d+)?$/.test(v.trim()) && Math.abs(Number(v)) <= max;
+    if (!ok(f.lat, 90) || !ok(f.lng, 180)) return "Revisa las coordenadas: latitud entre -90 y 90, longitud entre -180 y 180, con punto decimal.";
+  }
+  return "";
+}
+
 export function Generator() {
   const showToast = useAppStore((s) => s.showToast);
   const generatorSeed = useAppStore((s) => s.generatorSeed);
   const setGeneratorSeed = useAppStore((s) => s.setGeneratorSeed);
 
-  const [type, setType] = useState<GeneratorType>("url");
-  const [fields, setFields] = useState<Fields>({ ...EMPTY_FIELDS, url: "https://aitorhub.vercel.app/" });
-  const [wifiHidden, setWifiHidden] = useState(false);
-  const [style, setStyle] = useState<QrStyle>(DEFAULT_STYLE);
+  const [type, setType] = useState<GeneratorType>(draft.type);
+  const [fields, setFields] = useState<Fields>(draft.fields);
+  const [wifiHidden, setWifiHidden] = useState(draft.hidden);
+  const [style, setStyle] = useState<QrStyle>(draft.style);
   const [pngSize, setPngSize] = useState(1024);
   const [history, setHistory] = useState<GeneratedRecord[]>([]);
   const logoInputRef = useRef<HTMLInputElement>(null);
 
   const setField = (key: string, value: string) => setFields((f) => ({ ...f, [key]: value }));
   const setStylePart = (part: Partial<QrStyle>) => setStyle((s) => ({ ...s, ...part }));
+
+  useEffect(() => {
+    Object.assign(draft, { type, fields, hidden: wifiHidden, style });
+  }, [type, fields, wifiHidden, style]);
 
   useEffect(() => {
     if (generatorSeed) {
@@ -93,7 +113,11 @@ export function Generator() {
     void refreshHistory();
   }, [refreshHistory]);
 
-  const payload = useMemo(() => buildPayload(type, fields, wifiHidden), [type, fields, wifiHidden]);
+  const invalid = validate(type, fields);
+  const payload = useMemo(
+    () => (invalid ? "" : buildPayload(type, fields, wifiHidden)),
+    [invalid, type, fields, wifiHidden],
+  );
 
   const { svg, error } = useMemo(() => {
     if (!payload) return { svg: "", error: "" };
@@ -387,7 +411,7 @@ export function Generator() {
                 <div className="mx-auto flex aspect-square w-full max-w-72 flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-[var(--border)] bg-[var(--surface)] px-6 text-center">
                   <QrCode size={36} className="text-[var(--muted)]" aria-hidden />
                   <p className="text-sm text-[var(--muted)]">
-                    {error || "Completa los campos y tu QR aparecerá aquí al instante."}
+                    {invalid || error || "Completa los campos y tu QR aparecerá aquí al instante."}
                   </p>
                 </div>
               )}
@@ -395,6 +419,12 @@ export function Generator() {
                 <p className="mt-3 break-all text-center font-mono text-[11px] leading-relaxed text-[var(--muted)]">
                   {payload.length > 140 ? `${payload.slice(0, 140)}…` : payload}
                   <span className="mt-1 block font-sans">{payload.length} caracteres</span>
+                </p>
+              )}
+              {svg && hasLowContrast(style) && (
+                <p role="alert" className="mt-2 flex gap-1.5 text-xs text-[var(--warning-text)]">
+                  <AlertTriangle size={14} className="shrink-0" aria-hidden />
+                  Poco contraste o colores invertidos: algunos lectores no podrán leerlo.
                 </p>
               )}
               {payload.length > 800 && !error && (

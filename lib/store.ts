@@ -20,6 +20,7 @@ interface AppState {
   setView: (view: View) => void;
   result: ScanResult | null;
   setResult: (result: ScanResult | null) => void;
+  setSavedId: (savedId: number) => void;
   /** Payload que el generador debe cargar (p. ej. «Generar QR desde este contenido»). */
   generatorSeed: string | null;
   setGeneratorSeed: (seed: string | null) => void;
@@ -45,6 +46,7 @@ export const useAppStore = create<AppState>()(
       setView: (view) => set({ view }),
       result: null,
       setResult: (result) => set({ result }),
+      setSavedId: (savedId) => set((s) => (s.result ? { result: { ...s.result, savedId } } : {})),
       generatorSeed: null,
       setGeneratorSeed: (generatorSeed) => set({ generatorSeed }),
       theme: "sistema",

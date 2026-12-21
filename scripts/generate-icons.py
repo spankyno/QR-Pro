@@ -81,25 +81,3 @@ for name, size, maskable in [
 ]:
     make_icon(size, maskable).save(os.path.join(ICONS, name))
     print("icon", name)
-
-# Open Graph 1200x630
-og = Image.new("RGB", (1200, 630), (11, 10, 20))
-draw = ImageDraw.Draw(og)
-for i in range(1200):
-    t = i / 1200
-    color = tuple(int(VIOLET[j] + (MINT[j] - VIOLET[j]) * t) for j in range(3))
-    draw.line([(i, 618), (i, 630)], fill=color)
-icon = make_icon(420)
-og.paste(icon, (90, 105))
-try:
-    font_big = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 96)
-    font_mid = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", 40)
-    font_small = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", 32)
-except OSError:
-    font_big = font_mid = font_small = ImageFont.load_default()
-draw.text((570, 150), "QR Pro", font=font_big, fill=(255, 255, 255))
-draw.text((574, 275), "Lector y generador de", font=font_mid, fill=(200, 196, 230))
-draw.text((574, 330), "códigos QR", font=font_mid, fill=(200, 196, 230))
-draw.text((574, 420), "Gratis · Privado · Sin cuenta", font=font_small, fill=MINT)
-og.save(os.path.join(ROOT, "public", "og-image.png"))
-print("og-image.png 1200x630")

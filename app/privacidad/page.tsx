@@ -1,11 +1,12 @@
 import type { Metadata } from "next";
 import { StaticPage } from "@/components/StaticPage";
+import { CONTACT_URL, pageMetadata } from "@/lib/site";
 
-export const metadata: Metadata = {
-  title: "Privacidad",
-  description: "Privacidad de QR Pro: decodificación en tu dispositivo, historial solo local, sin cuentas ni rastreo.",
-  alternates: { canonical: "/privacidad" },
-};
+export const metadata: Metadata = pageMetadata(
+  "Privacidad",
+  "Privacidad de QR Pro: decodificación en tu dispositivo, historial solo local, sin cuentas ni anuncios.",
+  "/privacidad",
+);
 
 export default function PrivacidadPage() {
   return (
@@ -20,7 +21,7 @@ export default function PrivacidadPage() {
           <li><strong>Historial solo local:</strong> tus escaneos y QR generados se guardan en IndexedDB, en tu navegador. No se sincronizan ni se comparten.</li>
           <li><strong>Cámara solo con tu permiso:</strong> se activa únicamente cuando pulsas «Activar cámara» y se detiene al salir de la vista o pulsar «Detener cámara».</li>
           <li><strong>Sin cuentas:</strong> no necesitas registrarte ni dar ningún dato personal.</li>
-          <li><strong>Sin rastreo invasivo:</strong> no hay anuncios ni herramientas de analítica que te sigan. Las preferencias (tema, escaneo continuo, guardado automático) se guardan localmente en tu navegador.</li>
+          <li><strong>Sin anuncios.</strong> Las preferencias (tema, escaneo continuo, guardado automático) se guardan localmente en tu navegador.</li>
         </ul>
       </section>
       <section>
@@ -37,6 +38,15 @@ export default function PrivacidadPage() {
         </p>
       </section>
       <section>
+        <h2>Estadísticas de uso</h2>
+        <p>
+          QR Pro carga un script de seguimiento para el panel de estadísticas del autor (Aitor’s Hub
+          Dashboard), alojado en Cloudflare Workers. Al cargarlo, tu navegador contacta con ese servidor,
+          que recibe datos técnicos de la conexión, como la dirección IP y el tipo de navegador. La
+          aplicación no le entrega tus imágenes, el contenido de tus escaneos ni tu historial.
+        </p>
+      </section>
+      <section>
         <h2>Enlaces que abres</h2>
         <p>
           Cuando decides abrir un enlace escaneado, tu navegador visita ese sitio de terceros, que tendrá
@@ -48,7 +58,7 @@ export default function PrivacidadPage() {
         <h2>Contacto</h2>
         <p>
           Para cualquier cuestión de privacidad, escribe a través de la{" "}
-          <a href="https://aitorsanchez.pages.dev/contacto/" target="_blank" rel="noopener noreferrer" className="font-medium text-[var(--accent)]">
+          <a href={CONTACT_URL} target="_blank" rel="noopener noreferrer" className="font-medium text-[var(--accent)]">
             página de contacto
           </a>
           .

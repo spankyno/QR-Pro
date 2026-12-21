@@ -87,7 +87,7 @@ export function buildQrSvg(payload: string, style: QrStyle): string {
   );
   if (style.gradient) {
     parts.push(
-      `<defs><linearGradient id="qr-gradient" x1="0" y1="0" x2="1" y2="1">` +
+      `<defs><linearGradient id="qr-gradient" gradientUnits="userSpaceOnUse" x1="${quiet}" y1="${quiet}" x2="${total - quiet}" y2="${total - quiet}">` +
         `<stop offset="0" stop-color="${style.fg}"/><stop offset="1" stop-color="${style.gradientTo}"/>` +
         `</linearGradient></defs>`,
     );
@@ -151,4 +151,19 @@ export async function svgToPngBlob(svg: string, pixelSize: number): Promise<Blob
   } finally {
     URL.revokeObjectURL(url);
   }
+}
+
+function luminance(hex: string): number {
+  const [r, g, b] = [1, 3, 5].map((i) => {
+    const c = parseInt(hex.slice(i, i + 2), 16) / 255;
+    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+/** True si los colores pueden dificultar la lectura (poco contraste o invertidos). */
+export function hasLowContrast(style: QrStyle): boolean {
+  const bg = luminance(style.bg);
+  const ratio = (color: string) => (bg + 0.05) / (luminance(color) + 0.05);
+  return ratio(style.fg) < 3 || (style.gradient && ratio(style.gradientTo) < 1.8);
 }

@@ -1,11 +1,13 @@
 import type { Metadata } from "next";
+import Image from "next/image";
 import { StaticPage } from "@/components/StaticPage";
+import { pageMetadata } from "@/lib/site";
 
-export const metadata: Metadata = {
-  title: "Acerca de",
-  description: "Qué es QR Pro: lector y generador de códigos QR gratuito, privado y sin cuenta.",
-  alternates: { canonical: "/acerca-de" },
-};
+export const metadata: Metadata = pageMetadata(
+  "Acerca de",
+  "Qué es QR Pro: lector y generador de códigos QR gratuito, privado y sin cuenta, creado por Aitor Sánchez Gutiérrez.",
+  "/acerca-de",
+);
 
 export default function AcercaDePage() {
   return (
@@ -13,6 +15,15 @@ export default function AcercaDePage() {
       title="Acerca de QR Pro"
       intro="Un lector y generador de códigos QR de nivel profesional, completamente gratuito y privado. Sin planes, sin paywalls y sin cuenta: todo el mundo tiene la experiencia completa."
     >
+      <Image
+        src="/og-image.webp"
+        width={1200}
+        height={630}
+        alt="QR Pro: escanea, revisa y decide. Lector y generador de códigos QR gratuito y privado"
+        className="h-auto w-full rounded-2xl"
+        priority
+        unoptimized
+      />
       <section>
         <h2>Qué hace</h2>
         <ul>
@@ -28,8 +39,7 @@ export default function AcercaDePage() {
         <h2>Cómo está hecho</h2>
         <p>
           La decodificación ocurre siempre en tu dispositivo, con la librería de código abierto ZXing.
-          No hay servidor que reciba tus imágenes ni tus escaneos, ni cuentas, ni anuncios, ni rastreo
-          invasivo. El historial se guarda en la base de datos local de tu navegador (IndexedDB).
+          No hay servidor que reciba tus imágenes ni tus escaneos, ni cuentas, ni anuncios. El historial se guarda en la base de datos local de tu navegador (IndexedDB).
         </p>
       </section>
       <section>

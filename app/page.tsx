@@ -1,45 +1,15 @@
-"use client";
-
-import { Suspense, useEffect } from "react";
-import { useSearchParams } from "next/navigation";
-import { AnimatePresence, motion } from "framer-motion";
 import { BadgeCheck, ShieldCheck, WifiOff, Zap } from "lucide-react";
-import dynamic from "next/dynamic";
-import { ResultPanel } from "@/components/ResultPanel";
-import { useAppStore, type View } from "@/lib/store";
-
-// Las vistas se cargan bajo demanda: ZXing, Dexie y el generador quedan
-// fuera del bundle inicial y la portada pinta al instante.
-const ViewLoading = () => (
-  <div className="rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-10 text-center text-sm text-[var(--muted)] shadow-soft" role="status">
-    Cargando…
-  </div>
-);
-const Scanner = dynamic(() => import("@/components/Scanner").then((m) => m.Scanner), { loading: ViewLoading });
-const Generator = dynamic(() => import("@/components/Generator").then((m) => m.Generator), { loading: ViewLoading });
-const History = dynamic(() => import("@/components/History").then((m) => m.History), { loading: ViewLoading });
+import { HomeTool } from "@/components/HomeTool";
 
 const HIGHLIGHTS = [
   { icon: Zap, title: "Rápido de verdad", text: "Decodificación instantánea en tu dispositivo, sin esperar a ningún servidor." },
-  { icon: ShieldCheck, title: "Privado por diseño", text: "Sin cuenta, sin anuncios y sin rastreo. Tu historial vive solo en tu navegador." },
+  { icon: ShieldCheck, title: "Privado por diseño", text: "Sin cuenta ni anuncios. Tu historial y tus escaneos se quedan en tu navegador." },
   { icon: WifiOff, title: "Funciona sin conexión", text: "Instálala como app (PWA) y escanea o genera códigos aunque no haya red." },
   { icon: BadgeCheck, title: "Todo desbloqueado", text: "Una sola versión gratuita con todas las funciones. Sin planes ni paywalls." },
 ];
 
-function HomeContent() {
-  const view = useAppStore((s) => s.view);
-  const setView = useAppStore((s) => s.setView);
-  const result = useAppStore((s) => s.result);
-  const searchParams = useSearchParams();
-
-  useEffect(() => {
-    const vista = searchParams.get("vista");
-    if (vista === "escanear" || vista === "generar" || vista === "historial") {
-      setView(vista as View);
-    }
-    // Solo al montar / cuando cambia la URL (shortcuts de la PWA).
-  }, [searchParams, setView]);
-
+// Componente de servidor: el texto llega en el HTML inicial (SEO y LCP).
+export default function HomePage() {
   return (
     <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6 sm:py-12">
       <div className="mx-auto max-w-2xl text-center">
@@ -56,28 +26,7 @@ function HomeContent() {
         </p>
       </div>
 
-      <div className="mx-auto mt-10 max-w-4xl">
-        <AnimatePresence mode="wait">
-          <motion.div
-            key={view}
-            initial={{ opacity: 0, y: 10 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -6 }}
-            transition={{ duration: 0.22 }}
-          >
-            {view === "escanear" && (
-              <div className="space-y-5">
-                <Scanner />
-                {result && (
-                  <ResultPanel key={`${result.scannedAt}-${result.text}`} result={result} />
-                )}
-              </div>
-            )}
-            {view === "generar" && <Generator />}
-            {view === "historial" && <History />}
-          </motion.div>
-        </AnimatePresence>
-      </div>
+      <HomeTool />
 
       <section aria-label="Ventajas de QR Pro" className="mx-auto mt-14 grid max-w-5xl gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {HIGHLIGHTS.map(({ icon: Icon, title, text }) => (
@@ -109,13 +58,5 @@ function HomeContent() {
         </div>
       </section>
     </div>
-  );
-}
-
-export default function HomePage() {
-  return (
-    <Suspense fallback={<div className="mx-auto max-w-4xl px-4 py-16 text-center text-[var(--muted)]">Cargando QR Pro…</div>}>
-      <HomeContent />
-    </Suspense>
   );
 }

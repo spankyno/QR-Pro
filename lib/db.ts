@@ -43,8 +43,13 @@ export async function listScans(): Promise<ScanRecord[]> {
   return getDb().scans.orderBy("createdAt").reverse().toArray();
 }
 
-export async function updateScan(id: number, changes: Partial<ScanRecord>): Promise<void> {
-  await getDb().scans.update(id, changes);
+/** Devuelve 0 si el registro ya no existe. */
+export async function updateScan(id: number, changes: Partial<ScanRecord>): Promise<number> {
+  return getDb().scans.update(id, changes);
+}
+
+export async function getScan(id: number): Promise<ScanRecord | undefined> {
+  return getDb().scans.get(id);
 }
 
 export async function deleteScans(ids: number[]): Promise<void> {

@@ -27,6 +27,10 @@ export function AppChrome() {
     navigator.serviceWorker
       .register("/sw.js")
       .then((registration) => {
+        // Puede haber ya una versión en espera de una visita anterior.
+        if (registration.waiting && navigator.serviceWorker.controller && !cancelled) {
+          setUpdateReady(registration);
+        }
         registration.addEventListener("updatefound", () => {
           const worker = registration.installing;
           if (!worker) return;

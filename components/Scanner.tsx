@@ -60,13 +60,19 @@ export function Scanner() {
 
   const videoRef = useRef<HTMLVideoElement>(null);
   const controlsRef = useRef<IScannerControls | null>(null);
+  const streamRef = useRef<MediaStream | null>(null);
+  /** Identifica el arranque vigente; detener la cámara lo invalida. */
+  const runRef = useRef(0);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const lastSeenRef = useRef<Map<string, number>>(new Map());
   const stateRef = useRef({ continuous, autoSave });
   stateRef.current = { continuous, autoSave };
 
   const stopCamera = useCallback(() => {
+    runRef.current += 1;
     controlsRef.current?.stop();
+    streamRef.current?.getTracks().forEach((t) => t.stop());
+    streamRef.current = null;
     controlsRef.current = null;
     const video = videoRef.current;
     const stream = video?.srcObject as MediaStream | null;
@@ -149,47 +155,44 @@ export function Scanner() {
         return;
       }
       stopCamera();
+      const run = runRef.current;
+      const isStale = () => run !== runRef.current;
       setStatus("starting");
       setErrorMsg("");
       setFileError("");
-      const reader = createReader(false);
-      const videoConstraints: MediaTrackConstraints = preferredDeviceId
-        ? { deviceId: { exact: preferredDeviceId }, width: { ideal: 1280 }, height: { ideal: 720 } }
-        : { facingMode: { ideal: "environment" }, width: { ideal: 1280 }, height: { ideal: 720 } };
+      const size = { width: { ideal: 1280 }, height: { ideal: 720 } };
+      const video: MediaTrackConstraints = preferredDeviceId
+        ? { deviceId: { exact: preferredDeviceId }, ...size }
+        : { facingMode: { ideal: "environment" }, ...size };
+      let stream: MediaStream | undefined;
+      const release = () => stream?.getTracks().forEach((t) => t.stop());
       try {
-        const controls = await reader.decodeFromConstraints(
-          { video: videoConstraints, audio: false },
-          videoRef.current ?? undefined,
-          (result) => {
-            if (result) void handleDecoded(result, "camara");
-          },
-        );
+        stream = await navigator.mediaDevices
+          .getUserMedia({ video, audio: false })
+          .catch((error) => {
+            // Algunos navegadores rechazan facingMode: reintento simple una vez.
+            if (!preferredDeviceId && error instanceof DOMException && error.name === "OverconstrainedError") {
+              return navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+            }
+            throw error;
+          });
+        if (isStale() || !videoRef.current) return release();
+        streamRef.current = stream;
+        const controls = await createReader(false).decodeFromStream(stream, videoRef.current, (result) => {
+          if (result && !isStale()) void handleDecoded(result, "camara");
+        });
+        if (isStale()) {
+          controls.stop();
+          return release();
+        }
         controlsRef.current = controls;
         setStatus("scanning");
         inspectTrack();
         const all = await navigator.mediaDevices.enumerateDevices().catch(() => []);
         setDevices(all.filter((d) => d.kind === "videoinput"));
       } catch (error) {
-        // Algunos navegadores rechazan facingMode: reintento simple una vez.
-        if (!preferredDeviceId && error instanceof DOMException && error.name === "OverconstrainedError") {
-          try {
-            const controls = await reader.decodeFromConstraints(
-              { video: true, audio: false },
-              videoRef.current ?? undefined,
-              (result) => {
-                if (result) void handleDecoded(result, "camara");
-              },
-            );
-            controlsRef.current = controls;
-            setStatus("scanning");
-            inspectTrack();
-            return;
-          } catch (retryError) {
-            setStatus("error");
-            setErrorMsg(cameraErrorMessage(retryError));
-            return;
-          }
-        }
+        release();
+        if (isStale()) return;
         setStatus("error");
         setErrorMsg(cameraErrorMessage(error));
       }

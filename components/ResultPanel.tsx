@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { motion } from "framer-motion";
 import {
   AlertTriangle, CalendarPlus, Check, Copy, Download, ExternalLink, Eye, EyeOff,
@@ -8,10 +8,10 @@ import {
   ShieldAlert, Star, UserPlus, Wifi,
 } from "lucide-react";
 import { analyzeContent } from "@/lib/analyze";
-import { formatLabel } from "@/lib/decode";
+import { formatLabel } from "@/lib/formats";
 import { downloadText } from "@/lib/export";
 import { wrapIcs } from "@/lib/payloads";
-import { saveScan, updateScan } from "@/lib/db";
+import { getScan, saveScan, updateScan } from "@/lib/db";
 import { useAppStore, type ScanResult } from "@/lib/store";
 import { copyText, formatDateTime } from "@/lib/utils";
 import { Badge, Button, Card } from "./ui/ui";
@@ -30,9 +30,18 @@ export function ResultPanel({ result }: { result: ScanResult }) {
   const [inspect, setInspect] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [favorite, setFavorite] = useState(false);
-  const [savedId, setSavedId] = useState<number | undefined>(result.savedId);
+  const setSavedId = useAppStore((s) => s.setSavedId);
+  const savedId = result.savedId;
+  const saving = useRef(false);
   const [copied, setCopied] = useState(false);
   const Icon = TYPE_ICONS[analysis.type] ?? FileText;
+
+  useEffect(() => {
+    if (!savedId) return;
+    getScan(savedId)
+      .then((record) => setFavorite(Boolean(record?.favorite)))
+      .catch(() => {});
+  }, [savedId]);
 
   const doCopy = async (text: string, message = "Copiado al portapapeles") => {
     if (await copyText(text)) {
@@ -55,11 +64,9 @@ export function ResultPanel({ result }: { result: ScanResult }) {
     }
   };
 
-  const ensureSaved = async (fav: boolean): Promise<number> => {
-    if (savedId) {
-      await updateScan(savedId, { favorite: fav });
-      return savedId;
-    }
+  const ensureSaved = async (fav: boolean): Promise<void> => {
+    // Si el registro se borró del historial, se vuelve a crear.
+    if (savedId && (await updateScan(savedId, { favorite: fav }))) return;
     const id = await saveScan({
       text: result.text,
       format: result.format,
@@ -72,22 +79,25 @@ export function ResultPanel({ result }: { result: ScanResult }) {
       source: result.source,
     });
     setSavedId(id);
-    return id;
   };
 
-  const toggleFavorite = async () => {
-    const next = !favorite;
-    setFavorite(next);
-    await ensureSaved(next);
-    bumpHistory();
-    showToast(next ? "Guardado en favoritos" : "Quitado de favoritos");
+  const persist = async (fav: boolean, message: string) => {
+    if (saving.current) return;
+    saving.current = true;
+    try {
+      await ensureSaved(fav);
+      setFavorite(fav);
+      bumpHistory();
+      showToast(message);
+    } catch {
+      showToast("No se pudo guardar (almacenamiento local no disponible)");
+    } finally {
+      saving.current = false;
+    }
   };
 
-  const saveToHistory = async () => {
-    await ensureSaved(favorite);
-    bumpHistory();
-    showToast("Guardado en el historial local");
-  };
+  const toggleFavorite = () => persist(!favorite, favorite ? "Quitado de favoritos" : "Guardado en favoritos");
+  const saveToHistory = () => persist(favorite, "Guardado en el historial local");
 
   const generateFromThis = () => {
     setGeneratorSeed(result.text);
@@ -216,6 +226,14 @@ export function ResultPanel({ result }: { result: ScanResult }) {
               Coordenadas: <strong>{analysis.geo.lat}, {analysis.geo.lng}</strong>
               {analysis.geo.query && <> · {analysis.geo.query}</>}
             </p>
+          )}
+
+          {analysis.email && (
+            <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 break-all rounded-2xl bg-[var(--surface-muted)] p-4 text-sm">
+              <dt className="text-[var(--muted)]">Para</dt><dd className="font-semibold">{analysis.email.to}</dd>
+              {analysis.email.subject && <><dt className="text-[var(--muted)]">Asunto</dt><dd>{analysis.email.subject}</dd></>}
+              {analysis.email.body && <><dt className="text-[var(--muted)]">Mensaje</dt><dd>{analysis.email.body}</dd></>}
+            </dl>
           )}
 
           {/* Acciones */}

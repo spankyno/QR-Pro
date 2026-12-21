@@ -5,7 +5,7 @@ const LINKS = [
   { label: "Acerca de", href: "/acerca-de", external: false },
   { label: "Blog", href: "https://aitorsanchez.pages.dev/", external: true },
   { label: "Aitor Hub", href: "https://aitorhub.vercel.app/", external: true },
-  { label: "Contacto", href: "https://aitorsanchez.pages.dev/contacto/", external: true },
+  { label: "Contacto", href: "https://aitorsanchez.pages.dev/contacto", external: true },
   { label: "Privacidad", href: "/privacidad", external: false },
   { label: "Licencia", href: "/licencia", external: false },
 ];

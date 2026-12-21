@@ -6,14 +6,17 @@ const isDev = process.env.NODE_ENV === "development";
 // - script-src necesita 'unsafe-inline' para el script de tema y el arranque de Next.
 // - worker-src blob: para el worker de PDF.js y el service worker.
 // - media-src/img-src blob: para la cámara y las imágenes subidas por el usuario.
+// Panel de estadísticas del autor.
+const tracker = "https://aitors-hub-dashboard.asanchezgu.workers.dev";
+
 const csp = [
   "default-src 'self'",
-  `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ""}`,
+  `script-src 'self' 'unsafe-inline' ${tracker}${isDev ? " 'unsafe-eval'" : ""}`,
   "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' data: blob:",
+  `img-src 'self' data: blob: ${tracker}`,
   "media-src 'self' blob:",
   "worker-src 'self' blob:",
-  "connect-src 'self'",
+  `connect-src 'self' ${tracker}`,
   "font-src 'self' data:",
   "object-src 'none'",
   "base-uri 'self'",
@@ -34,7 +37,10 @@ const nextConfig: NextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
   async headers() {
+    const dayCache = [{ key: "Cache-Control", value: "public, max-age=86400, stale-while-revalidate=604800" }];
     return [
+      { source: "/icons/:file*", headers: dayCache },
+      { source: "/og-image.:ext", headers: dayCache },
       { source: "/(.*)", headers: securityHeaders },
       {
         // El service worker nunca debe servirse desde una caché vieja.

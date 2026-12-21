@@ -1,5 +1,7 @@
 /** Exportación del historial. Funciones puras, cubiertas por tests. */
 
+import { TYPE_LABELS } from "./analyze";
+
 export interface ScanRecord {
   id?: number;
   text: string;
@@ -15,7 +17,9 @@ export interface ScanRecord {
 
 function csvCell(value: string): string {
   // Separador ; y comillas dobles: Excel en español lo abre sin asistente.
-  return `"${value.replace(/"/g, '""')}"`;
+  // Evita que Excel interprete el contenido de un QR como fórmula.
+  const safe = /^[=+\-@\t\r]/.test(value) ? `'${value}` : value;
+  return `"${safe.replace(/"/g, '""')}"`;
 }
 
 /** CSV con BOM y separador ; para Excel en español. */
@@ -51,6 +55,8 @@ export function buildJson(records: ScanRecord[]): string {
   );
 }
 
+const MAX_IMPORT = 10_000;
+
 /** Valida un JSON importado y devuelve registros seguros (sin id). */
 export function parseImportedJson(content: string): Omit<ScanRecord, "id">[] {
   const data: unknown = JSON.parse(content);
@@ -59,15 +65,16 @@ export function parseImportedJson(content: string): Omit<ScanRecord, "id">[] {
     : (data as { escaneos?: unknown })?.escaneos;
   if (!Array.isArray(list)) throw new Error("El archivo no contiene una lista de escaneos.");
   const out: Omit<ScanRecord, "id">[] = [];
+  if (list.length > MAX_IMPORT) throw new Error("Demasiados registros.");
   for (const item of list) {
     if (!item || typeof item !== "object") continue;
     const r = item as Record<string, unknown>;
     if (typeof r.text !== "string" || !r.text) continue;
     out.push({
       text: r.text,
-      format: typeof r.format === "string" ? r.format : "QR_CODE",
-      type: typeof r.type === "string" ? r.type : "text",
-      createdAt: typeof r.createdAt === "number" ? r.createdAt : Date.now(),
+      format: typeof r.format === "string" && /^[A-Z0-9_]{1,30}$/.test(r.format) ? r.format : "QR_CODE",
+      type: typeof r.type === "string" && Object.hasOwn(TYPE_LABELS, r.type) ? r.type : "text",
+      createdAt: typeof r.createdAt === "number" && r.createdAt > 0 && r.createdAt <= 8.64e15 ? r.createdAt : Date.now(),
       favorite: r.favorite === true,
       folder: typeof r.folder === "string" ? r.folder : "",
       tags: Array.isArray(r.tags) ? r.tags.filter((t): t is string => typeof t === "string") : [],

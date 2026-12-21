@@ -10,7 +10,7 @@ import { deleteScans, getDb, listScans, updateScan } from "@/lib/db";
 import {
   buildCsv, buildJson, downloadText, parseImportedJson, type ScanRecord,
 } from "@/lib/export";
-import { formatLabel } from "@/lib/decode";
+import { formatLabel } from "@/lib/formats";
 import { useAppStore } from "@/lib/store";
 import { cn, copyText, formatDateTime } from "@/lib/utils";
 import { Badge, Button, Card, Input, Label, Select, Textarea } from "./ui/ui";
@@ -117,14 +117,18 @@ export function History() {
 
   const importJson = async (file: File) => {
     try {
+      if (file.size > 10 * 1024 * 1024) throw new Error("Archivo demasiado grande.");
       const imported = parseImportedJson(await file.text());
       if (imported.length === 0) {
         showToast("El archivo no contenía escaneos válidos");
         return;
       }
-      await getDb().scans.bulkAdd(imported as ScanRecord[]);
+      const key = (r: { createdAt: number; text: string }) => `${r.createdAt}|${r.text}`;
+      const seen = new Set((await listScans()).map(key));
+      const fresh = imported.filter((r) => !seen.has(key(r)) && Boolean(seen.add(key(r))));
+      await getDb().scans.bulkAdd(fresh as ScanRecord[]);
       bumpHistory();
-      showToast(`${imported.length} escaneo(s) importados`);
+      showToast(`${fresh.length} escaneo(s) importados, ${imported.length - fresh.length} duplicado(s) omitidos`);
     } catch {
       showToast("No se pudo importar: el archivo no es un JSON de QR Pro válido");
     }
