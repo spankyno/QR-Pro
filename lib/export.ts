@@ -12,7 +12,7 @@ export interface ScanRecord {
   folder: string;
   tags: string[];
   note: string;
-  source: "camara" | "archivo" | "manual";
+  source: "camara" | "archivo" | "manual" | "portapapeles";
 }
 
 function csvCell(value: string): string {
@@ -79,7 +79,10 @@ export function parseImportedJson(content: string): Omit<ScanRecord, "id">[] {
       folder: typeof r.folder === "string" ? r.folder : "",
       tags: Array.isArray(r.tags) ? r.tags.filter((t): t is string => typeof t === "string") : [],
       note: typeof r.note === "string" ? r.note : "",
-      source: r.source === "archivo" || r.source === "manual" ? r.source : "camara",
+      source:
+        r.source === "archivo" || r.source === "manual" || r.source === "portapapeles"
+          ? r.source
+          : "camara",
     });
   }
   return out;

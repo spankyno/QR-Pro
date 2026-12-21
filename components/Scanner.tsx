@@ -4,15 +4,19 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { IScannerControls } from "@zxing/browser";
 import type { Result } from "@zxing/library";
 import {
-  Camera, CameraOff, FileUp, Flashlight, FlashlightOff, Focus, ImageUp,
+  Camera, CameraOff, ClipboardPaste, FileUp, Flashlight, FlashlightOff, Focus, ImageUp,
   Loader2, RefreshCw, ShieldCheck, SwitchCamera,
 } from "lucide-react";
 import { analyzeContent } from "@/lib/analyze";
 import {
+  classifyClipboardItems, clipboardErrorMessage, CLIPBOARD_EMPTY_MESSAGE,
+  CLIPBOARD_UNSUPPORTED_BROWSER_MESSAGE, CLIPBOARD_UNSUPPORTED_CONTENT_MESSAGE,
+} from "@/lib/clipboard";
+import {
   createReader, decodeImageFile, decodePdfFile, PDF_MAX_PAGES, resultToScanResult,
 } from "@/lib/decode";
 import { saveScan } from "@/lib/db";
-import { useAppStore } from "@/lib/store";
+import { useAppStore, type ScanResult } from "@/lib/store";
 import { cn } from "@/lib/utils";
 import { Badge, Button, Card, Select, Switch, Textarea } from "./ui/ui";
 
@@ -54,6 +58,7 @@ export function Scanner() {
   const [resolution, setResolution] = useState("");
   const [dragOver, setDragOver] = useState(false);
   const [fileBusy, setFileBusy] = useState("");
+  const [pasteBusy, setPasteBusy] = useState(false);
   const [fileError, setFileError] = useState("");
   const [manualText, setManualText] = useState("");
   const [focusPoint, setFocusPoint] = useState<{ x: number; y: number } | null>(null);
@@ -83,7 +88,7 @@ export function Scanner() {
   }, []);
 
   const handleDecoded = useCallback(
-    async (zxingResult: Result, source: "camara" | "archivo") => {
+    async (zxingResult: Result, source: ScanResult["source"]) => {
       const scan = resultToScanResult(zxingResult, source);
       const now = Date.now();
       if (stateRef.current.continuous && source === "camara") {
@@ -114,9 +119,9 @@ export function Scanner() {
       if (source === "camara" && !stateRef.current.continuous) {
         stopCamera();
         showToast("Código detectado");
-      } else if (source === "archivo") {
+      } else if (source === "archivo" || source === "portapapeles") {
         stopCamera();
-        showToast("Código detectado en el archivo");
+        showToast(source === "portapapeles" ? "Código detectado en el portapapeles" : "Código detectado en el archivo");
       } else {
         showToast("Código detectado (escaneo continuo)");
       }
@@ -258,7 +263,7 @@ export function Scanner() {
   };
 
   const handleFile = useCallback(
-    async (file: File) => {
+    async (file: File, source: "archivo" | "portapapeles" = "archivo") => {
       setFileError("");
       const isPdf = file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf");
       const isImage = file.type.startsWith("image/");
@@ -285,7 +290,7 @@ export function Scanner() {
           );
           return;
         }
-        await handleDecoded(result, "archivo");
+        await handleDecoded(result, source);
       } catch {
         setFileError("No se pudo leer el archivo. Comprueba que no esté dañado o protegido con contraseña.");
       } finally {
@@ -295,33 +300,86 @@ export function Scanner() {
     [handleDecoded],
   );
 
-  // Pegar una captura desde el portapapeles (Ctrl+V)
+  // Pegar una captura o PDF desde el portapapeles (Ctrl+V)
   useEffect(() => {
     const onPaste = (event: ClipboardEvent) => {
-      const file = Array.from(event.clipboardData?.files ?? []).find((f) => f.type.startsWith("image/"));
-      if (file) void handleFile(file);
+      const file = Array.from(event.clipboardData?.files ?? []).find(
+        (f) => f.type.startsWith("image/") || f.type === "application/pdf",
+      );
+      if (file) void handleFile(file, "portapapeles");
     };
     window.addEventListener("paste", onPaste);
     return () => window.removeEventListener("paste", onPaste);
   }, [handleFile]);
 
-  const analyzeManual = async () => {
-    const text = manualText.trim();
+  /** Texto ya conocido (manual o pegado): misma preview de seguridad que un escaneo. */
+  const analyzeText = async (rawText: string, source: "manual" | "portapapeles") => {
+    const text = rawText.trim();
     if (!text) return;
-    const scan = {
-      text, format: "QR_CODE", scannedAt: Date.now(), source: "manual" as const, savedId: undefined as number | undefined,
+    const scan: ScanResult = {
+      text, format: "QR_CODE", scannedAt: Date.now(), source, savedId: undefined,
     };
     if (autoSave) {
       try {
         scan.savedId = await saveScan({
           text, format: "QR_CODE", type: analyzeContent(text).type, createdAt: scan.scannedAt,
-          favorite: false, folder: "", tags: [], note: "", source: "manual",
+          favorite: false, folder: "", tags: [], note: "", source,
         });
         bumpHistory();
       } catch { /* sin IndexedDB */ }
     }
     setResult(scan);
   };
+
+  /**
+   * Botón «Pegar del portapapeles»: lee solo tras el gesto del usuario.
+   * Imagen/PDF se decodifican como un archivo subido; el texto pasa por la
+   * misma preview de seguridad. Nada sale del dispositivo.
+   */
+  const pasteFromClipboard = async () => {
+    setFileError("");
+    if (!navigator.clipboard?.read) {
+      setFileError(CLIPBOARD_UNSUPPORTED_BROWSER_MESSAGE);
+      return;
+    }
+    setPasteBusy(true);
+    try {
+      const items = await navigator.clipboard.read();
+      const content = classifyClipboardItems(items);
+      if (content.kind === "vacio") {
+        setFileError(CLIPBOARD_EMPTY_MESSAGE);
+        return;
+      }
+      if (content.kind === "no-soportado") {
+        setFileError(CLIPBOARD_UNSUPPORTED_CONTENT_MESSAGE);
+        return;
+      }
+      const item = items.find((i) => i.types.includes(content.mime));
+      if (!item) {
+        setFileError(CLIPBOARD_EMPTY_MESSAGE);
+        return;
+      }
+      const blob = await item.getType(content.mime);
+      if (content.kind === "texto") {
+        const text = await blob.text();
+        if (!text.trim()) {
+          setFileError(CLIPBOARD_EMPTY_MESSAGE);
+          return;
+        }
+        await analyzeText(text, "portapapeles");
+        return;
+      }
+      const ext = content.kind === "pdf" ? "pdf" : content.mime === "image/jpeg" ? "jpg" : content.mime.split("/")[1]?.replace(/[^a-z0-9]/gi, "") || "png";
+      const file = new File([blob], `portapapeles.${ext}`, { type: content.mime });
+      await handleFile(file, "portapapeles");
+    } catch (error) {
+      setFileError(clipboardErrorMessage(error));
+    } finally {
+      setPasteBusy(false);
+    }
+  };
+
+  const analyzeManual = () => void analyzeText(manualText, "manual");
 
   const scanning = status === "scanning" || status === "starting";
 
@@ -465,12 +523,21 @@ export function Scanner() {
           <ImageUp size={26} className="mx-auto text-[var(--accent)]" aria-hidden />
           <p className="mt-2 text-sm font-medium">Arrastra una imagen, captura o PDF</p>
           <p className="mt-0.5 text-xs text-[var(--muted)]">
-            También puedes pegar una captura con Ctrl+V. El archivo no se sube a ningún servidor.
+            También puedes pegar una captura con Ctrl+V o con el botón. Solo se lee el portapapeles cuando lo pides y nada se sube a ningún servidor.
           </p>
-          <Button variant="outline" className="mt-3" onClick={() => fileInputRef.current?.click()} disabled={Boolean(fileBusy)}>
-            {fileBusy ? <Loader2 size={16} className="animate-spin" aria-hidden /> : <FileUp size={16} aria-hidden />}
-            {fileBusy || "Elegir archivo"}
-          </Button>
+          <div className="mt-3 flex flex-wrap justify-center gap-2">
+            <Button variant="outline" onClick={() => fileInputRef.current?.click()} disabled={Boolean(fileBusy) || pasteBusy}>
+              {fileBusy ? <Loader2 size={16} className="animate-spin" aria-hidden /> : <FileUp size={16} aria-hidden />}
+              {fileBusy || "Elegir archivo"}
+            </Button>
+            <Button variant="outline" onClick={() => void pasteFromClipboard()} disabled={Boolean(fileBusy) || pasteBusy}>
+              {pasteBusy ? <Loader2 size={16} className="animate-spin" aria-hidden /> : <ClipboardPaste size={16} aria-hidden />}
+              {pasteBusy ? "Leyendo el portapapeles…" : "Pegar del portapapeles"}
+            </Button>
+          </div>
+          <p aria-live="polite" className="sr-only">
+            {pasteBusy ? "Leyendo el portapapeles…" : fileBusy}
+          </p>
           <input
             ref={fileInputRef}
             type="file"

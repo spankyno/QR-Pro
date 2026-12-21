@@ -298,7 +298,7 @@ export function ResultPanel({ result }: { result: ScanResult }) {
                 <dt className="text-[var(--muted)]">Tipo detectado</dt><dd>{analysis.label}</dd>
                 <dt className="text-[var(--muted)]">Longitud</dt><dd>{result.text.length} caracteres · {new Blob([result.text]).size} bytes UTF-8</dd>
                 <dt className="text-[var(--muted)]">Escaneado</dt><dd>{formatDateTime(result.scannedAt)}</dd>
-                <dt className="text-[var(--muted)]">Origen</dt><dd>{result.source === "camara" ? "Cámara" : result.source === "archivo" ? "Archivo" : "Manual"}</dd>
+                <dt className="text-[var(--muted)]">Origen</dt><dd>{result.source === "camara" ? "Cámara" : result.source === "archivo" ? "Archivo" : result.source === "portapapeles" ? "Portapapeles" : "Manual"}</dd>
                 <dt className="text-[var(--muted)]">Nivel de corrección</dt>
                 <dd>{result.errorCorrectionLevel ?? "No disponible en este código"}</dd>
                 <dt className="text-[var(--muted)]">Versión del QR</dt>

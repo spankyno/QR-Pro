@@ -11,7 +11,7 @@ export interface ScanResult {
   rawHex?: string;
   errorCorrectionLevel?: string;
   scannedAt: number;
-  source: "camara" | "archivo" | "manual";
+  source: "camara" | "archivo" | "manual" | "portapapeles";
   savedId?: number;
 }
 

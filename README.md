@@ -11,9 +11,10 @@ Autor: Aitor Sánchez Gutiérrez. © 2026 - Todos los derechos reservados.
 ### Escaneo
 - Cámara en tiempo real con preferencia por la trasera, selector si hay varias cámaras,
   linterna, zoom y enfoque táctil cuando el dispositivo/navegador lo permite.
-- Subida de imagen, captura de pantalla o PDF (arrastrar y soltar, botón o pegar con
-  Ctrl+V). En PDF se renderizan las páginas en el cliente y se busca el código en cada
-  una, hasta un máximo de 20 páginas.
+- Subida de imagen, captura de pantalla o PDF (arrastrar y soltar, botón, botón
+  «Pegar del portapapeles» o Ctrl+V; el portapapeles solo se lee tras pulsar el botón
+  y acepta imagen, PDF o texto, con prioridad de la imagen). En PDF se renderizan las
+  páginas en el cliente y se busca el código en cada una, hasta un máximo de 20 páginas.
 - Multi-formato: QR, DataMatrix, Aztec, PDF417 y códigos 1D comunes
   (EAN-13/8, UPC-A/E, Code 128/39/93, ITF, Codabar, RSS).
 - Escaneo continuo opcional con deduplicación temporal (4 s) y marco de detección
